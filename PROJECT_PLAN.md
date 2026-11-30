@@ -1,84 +1,72 @@
-# Garden Cat Deterrent Prototype
+# Garden cat-deterrent project
 
-## Purpose
+Last reconciled with code and configs: **30 November 2026**.
 
-The deterrent should target cats lingering or moving slowly, including stalking
-birds or preparing to toilet. Missing a fast crossing is acceptable. Detection
-may require sustained evidence to reject brief night-time streaks and allow time
-for eventual spray activation. Motion persistence is not a speed measurement;
-stationary cats still need periodic image-based animal detection in a later stage.
+## Goal and current status
 
-Build a Raspberry Pi-based system to deter cats from using the garden as a toilet. The intended final system will detect a cat in the garden and trigger a pump to spray water as a deterrent.
+Deter cats from stalking birds or using the garden as a toilet. Target cats
+lingering or moving slowly; missing a fast crossing is acceptable. Cat/dog
+confusion is acceptable for the intended animal rule. People, furniture, and
+unrelated motion must not cause activation.
 
-This document records the project context for future development and assistant sessions. It describes the intended plan, not features that are already implemented.
+The prototype currently captures movement, analyses bursts, and logs hypothetical
+spray decisions for review. **No GPIO, relay, pump, or water control is implemented.**
+The user intends to pause the experiment and reuse the Pi with another microSD
+card. See [README.md](README.md#pause-swap-the-card-and-resume) for pause/resume,
+camera-IP reminders, backup locations, and actual service-status commands. This
+document does not verify whether pause commands have been run on the Pi.
 
-## Current focus: object detection
+## Implemented build
 
-Camera input must remain independent of image processing. The prototype supports
-the Pi camera, an outdoor camera's RTSP stream, and saved JPEG/PNG images through
-a shared frame-source interface. The outdoor IP camera is a Tapo C325WB, purchased
-as the PoE version. It supports RTSP; its local IP address and camera account are
-still to be configured. Current processing detects motion,
-not cats. A separate saved-image YOLO detector now accepts original-resolution
-images and records labels, confidence scores, and boxes; model accuracy still
-needs validation on garden images. Live animal detection is not integrated yet.
-A live animal detector must also accept single images and report labels,
-confidence scores, and bounding boxes without requiring motion first.
+- Raspberry Pi 5; current field camera is the TC41 over RTSP. The original
+  Raspberry Pi Camera Module 3 NoIR Wide and saved-image input are still supported.
+  A Tapo C325WB PoE camera was an earlier camera choice.
+- Continuous background RTSP decoding feeds motion processing at 640 × 360.
+  A polygon and border limit the active paving area.
+- The current field config uses threshold 25, minimum area 200, two consecutive
+  motion comparisons, and a ten-second trigger cooldown. It is used day and night.
+- Each event saves an annotated preview plus five native-resolution clean images
+  at minimum 0.2-second spacing, with per-frame metadata and a completion marker.
+- A separate persistent worker uses YOLO26 nano to review completed bursts, retries
+  failures, and logs policy results without operating hardware.
+- The current policy requires cat or dog in two of five frames at score 0.25 and
+  vetoes a burst with any person detection at score 0.25. Furniture never qualifies.
+- A local phone dashboard shows captures, decisions, service status, and persistent
+  agree/disagree feedback. Reviews are paginated six events at a time.
+- Hourly retention removes older unreviewed live NO SPRAY evidence after a two-hour
+  grace period, retains one sample per capture hour, and protects positive/reviewed
+  events. Decision summaries remain. Feedback is outside the repo in service mode.
 
-The immediate goal is to test detection of objects in the garden using the Raspberry Pi as the brains of the system.
+## What testing has established
 
-- Establish an image capture and object detection workflow.
-- Check whether objects can be detected reliably in the garden.
-- Review results under different lighting, weather, and garden conditions.
-- Record missed detections and false detections to guide improvements.
+Continuous background capture resolved warnings in the user's comparison test;
+this is evidence for the current capture approach, not proof against future outages.
+Daylight cat bursts were captured and classified; one reviewed set had cat labels
+in 9 of 15 images across three cat-containing bursts. Bursts provided multiple
+chances to recognise an animal when individual frames failed.
 
-At this stage, detection is the priority. Automatic pump activation is a later step.
+Five-frame motion persistence missed a cat-sized object in darkness. Two comparisons
+with area 200 detected the test object and reduced nuisance triggers versus the
+original one-frame setup. Rain/bright foreground streaks can still trigger many
+captures; the user reported these were correctly classified NO SPRAY. Real night
+animal detection remains insufficiently validated. A quiet night is not proof
+that no animals visited.
 
-## Planned development stages
+## Limits and next steps
 
-### 1. Test basic detection
+Motion persistence does not measure speed. A stationary cat may not trigger, and
+YOLO can miss people or confuse animals with other objects. The decision stage
+has no animal-location check within the polygon, dwell-time tracking, or actuator
+cooldown. Service restarts recover exits, but there is no complete feed-health
+watchdog. Reviewed/positive evidence and hourly samples can grow indefinitely.
+Feedback is for assessment; it does not automatically retrain or tune the model.
 
-Choose and configure the image source and detection software. Run initial tests on garden images or video and inspect the results. The camera, Raspberry Pi model, and software stack are still to be confirmed.
+Before adding hardware, compare decisions with independently reviewed real animal
+visits, especially at night. Review missed detections and false positives, and
+consider location/dwell rules and more explicit feed/queue-health monitoring.
 
-### 2. Differentiate between animals
-
-Extend testing to distinguish cats from other animals and from people or unrelated movement. Evaluate confidence thresholds and repeated detections before deciding that a cat is present.
-
-### 3. Integrate the pump
-
-Connect a suitable pump and switching interface to the Raspberry Pi. Test pump control manually before linking it to detection. The pump, power supply, switching hardware, nozzle, and water supply are still to be selected.
-
-### 4. Test automatic deterrence
-
-Combine cat detection with a short water spray. Start with supervised trials and tune the detection rules and spray settings based on observed behaviour.
-
-## Intended system flow
-
-Garden image or video → Raspberry Pi detection → animal classification → activation decision → pump → water spray
-
-During the initial prototype, this flow ends at detection results for review.
-
-## Proposed operating safeguards
-
-These are design requirements to refine during pump integration:
-
-- Use water as a gentle deterrent, with spray duration and pressure kept appropriate for that purpose.
-- Avoid activation for people, other animals, or uncertain detections.
-- Provide a way to disable automatic spraying and stop the pump manually.
-- Limit each activation and add a cooldown between sprays.
-- Default the pump to off at startup and when the software fails.
-- Keep electronics and electrical connections protected from water and outdoor conditions.
-
-## Open decisions
-
-- Raspberry Pi model and available processing capacity.
-- Camera or other image source, placement, and garden area to monitor.
-- Detection software and model.
-- Animal categories to distinguish and acceptable detection accuracy.
-- Whether night-time detection is needed.
-- What images, video, or detection logs to retain for testing.
-- Pump hardware, control circuit, spray coverage, duration, and cooldown.
-
-## Immediate next step
-
-Confirm the Raspberry Pi and image source, then build a minimal detection test that produces results we can inspect before adding animal-specific decisions or pump control.
+Pump, switching interface, power supply, water supply, and nozzle remain unselected.
+Test these separately and manually before any connection to detection. A future
+system needs an appropriate gentle spray, person safeguards, manual stop/disable,
+maximum activation duration, cooldown, pump-off defaults on failure, and weather
+protection. Those are future design requirements, not current implemented features.

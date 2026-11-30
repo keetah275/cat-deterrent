@@ -1,4 +1,10 @@
-# Test cat detection on saved images
+# YOLO detection and manual comparison tests
+
+Checked against the repository on **30 November 2026**. Automatic per-burst YOLO
+review is implemented in `review_worker.py` and runs under `garden-review.service`.
+This document covers standalone tests and manual batch comparisons. For service
+installation, pausing/resuming, camera URL checks, the dashboard, and retention,
+see [README.md](README.md). All spray decisions remain logging-only.
 
 ## Review hypothetical spray decisions
 
@@ -142,10 +148,12 @@ performance needs measurement on your Pi. See
 Ultralytics offers AGPL-3.0 and Enterprise licensing; its terms are documented on
 the [Ultralytics licensing page](https://www.ultralytics.com/license).
 
-## Next integration
+## Shared detector and current integration
 
 `CatDetector.detect(frame)` accepts an OpenCV BGR image and returns an annotated
-image plus a result dictionary. This is the shared stage for later Pi-camera and
-RTSP integration. Live cat detection is not wired up yet. The existing motion
-detector and its config remain separate. Press Ctrl+C to stop between operations;
-a model inference or file write may need to finish first.
+image plus a result dictionary. The automatic review worker now calls this stage on completed native-resolution
+capture bursts. It does not run YOLO inside the camera reader or continuously on
+stationary scenes. Capture and inference remain separate services/environments.
+Press Ctrl+C to stop a manual run; a model inference or file write may need to
+finish first. Stop `garden-review` before invoking its worker manually; only one
+worker may hold the persistent queue lock.
