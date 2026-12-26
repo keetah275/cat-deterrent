@@ -248,11 +248,23 @@ def handler_for(app):
                 self.send_error(503, "Feedback storage unavailable")
 
         def do_POST(self):
-            if self.path != "/api/feedback":
+            if self.path not in {"/api/feedback", "/api/detection/start"}:
                 self.send_error(404)
                 return
             if not secrets.compare_digest(self.headers.get("X-Feedback-Token", ""), app.feedback_token):
-                self.feedback_error(403, "The dashboard restarted. Refresh the page before submitting feedback.")
+                self.feedback_error(403, "The dashboard restarted. Refresh the page and try again.")
+                return
+            if self.path == "/api/detection/start":
+                try:
+                    subprocess.run(
+                        ["systemctl", "--no-ask-password", "start",
+                         "garden-review.service", "garden-detector.service"],
+                        check=True, timeout=20,
+                    )
+                except (OSError, subprocess.SubprocessError):
+                    self.feedback_error(503, "Start could not be confirmed. Check both service states and the dashboard start permission.")
+                    return
+                self.send_content(b'{"started": true}', "application/json")
                 return
             try:
                 length = int(self.headers.get("Content-Length", "0"))

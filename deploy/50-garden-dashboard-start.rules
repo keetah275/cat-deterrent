@@ -1,0 +1,8 @@
+polkit.addRule(function(action, subject) {
+    if (subject.user === "keets27" &&
+        action.id === "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("verb") === "start" &&
+        ["garden-review.service", "garden-detector.service"].indexOf(action.lookup("unit")) !== -1) {
+        return polkit.Result.YES;
+    }
+});

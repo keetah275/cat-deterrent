@@ -45,6 +45,19 @@ class DashboardTests(unittest.TestCase):
         handler_for(self.app)(socket, ('127.0.0.1', 123), object())
         return socket.output.getvalue()
 
+    @patch("garden_dashboard.subprocess.run")
+    def test_start_detection(self, run):
+        route = "/api/detection/start"
+        self.assertIn(b"403", self.request(route, {}))
+        run.assert_not_called()
+        self.assertIn(b"200 OK", self.request(route, {}, self.app.feedback_token))
+        run.assert_called_once_with(
+            ["systemctl", "--no-ask-password", "start", "garden-review.service", "garden-detector.service"],
+            check=True, timeout=20,
+        )
+        run.side_effect = OSError()
+        self.assertIn(b"503", self.request(route, {}, self.app.feedback_token))
+
     def test_image_routes_and_secret_exclusion(self):
         url = self.app.image_url(self.image)
         self.assertIn(b'200 OK', self.request(url))

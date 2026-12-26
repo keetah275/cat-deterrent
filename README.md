@@ -343,6 +343,18 @@ be port-forwarded to the internet. Do not use a project-wide `http.server`, whic
 could expose camera credentials. Only explicit UI/API routes and allowed JPEG/PNG
 files are served. This is saved-event monitoring, not a live video stream.
 
+Choose **Start detection** to start motion capture and the review worker.
+Anyone with dashboard access can use this control. After deploying this version,
+grant the dashboard account permission once on the Pi from the repository:
+
+```bash
+sudo install -o root -g root -m 0644 deploy/50-garden-dashboard-start.rules /etc/polkit-1/rules.d/
+```
+
+The rule allows the service account `keets27` to start those two units. The
+button leaves their boot settings intact. Check both service states and the
+latest saved capture to confirm operation.
+
 Status shows the detector and reviewer services. A running service and a quiet
 log do not prove live-feed health. The latest capture time is a separate signal.
 The dashboard refreshes every 30 seconds; capture scans are cached for 15 seconds.
