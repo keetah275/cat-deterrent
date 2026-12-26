@@ -5,10 +5,12 @@ import argparse
 from datetime import datetime
 import fcntl
 import hashlib
+import http.client
 import json
 from pathlib import Path
 import sqlite3
 import time
+from urllib.parse import urlsplit
 
 from cat_detector import CatDetector
 from spray_decisions import DEFAULTS, decide
@@ -19,6 +21,32 @@ def atomic_json(path, value):
     temporary = path.with_suffix(path.suffix + '.tmp')
     temporary.write_text(json.dumps(value, indent=2) + '\n')
     temporary.replace(path)
+
+
+def notify_would_spray(result):
+    if result['would_spray'] is not True:
+        return
+    config = Path.home() / '.config/garden-review/ntfy.json'
+    if not config.is_file():
+        return
+    try:
+        settings = json.loads(config.read_text())
+        url = urlsplit(settings['topic_url'])
+        if url.scheme != 'https' or not url.hostname or url.username or url.password:
+            raise ValueError('Expected HTTPS topic URL')
+        headers = {'Authorization': 'Bearer ' + settings['token'], 'Title': 'Garden: WOULD SPRAY'}
+        if settings.get('dashboard_url'):
+            headers['Click'] = settings['dashboard_url']
+        connection = http.client.HTTPSConnection(url.hostname, url.port, timeout=5)
+        try:
+            connection.request('POST', url.path, body=f"Animal detected: {result['event_id']}", headers=headers)
+            status = connection.getresponse().status
+            if not 200 <= status < 300:
+                print(f'ntfy delivery failed (HTTP {status})', flush=True)
+        finally:
+            connection.close()
+    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException) as error:
+        print(f'ntfy delivery failed ({type(error).__name__})', flush=True)
 
 
 class Worker:
@@ -51,7 +79,9 @@ class Worker:
             destination = self.root / 'spray-review' / 'live' / (job['id'] + '.json')
             # Publication is atomic: a crash after publishing must not rerun inference.
             if not destination.exists():
-                self.evaluate(job, cv2, detector_factory, destination)
+                result = self.evaluate(job, cv2, detector_factory, destination)
+            else:
+                result = json.loads(destination.read_text())
             self.db.execute("UPDATE jobs SET status='done' WHERE id=?", (job['id'],))
             self.db.commit()
             print(f"Reviewed burst {Path(job['manifest']).name}", flush=True)
@@ -60,6 +90,8 @@ class Worker:
             self.db.execute("UPDATE jobs SET status='pending', next_attempt=? WHERE id=?", (time.time()+delay, job['id']))
             self.db.commit()
             print(f"Review failed ({type(error).__name__}); retry in {delay}s: {Path(job['manifest']).name}", flush=True)
+        else:
+            notify_would_spray(result)
         return True
 
     def evaluate(self, job, cv2, detector_factory, destination):
@@ -98,6 +130,7 @@ class Worker:
                   'mode': 'logging_only', 'policy': policy, 'evidence': evidence,
                   **decide(evidence, policy)}
         atomic_json(destination, result)
+        return result
 
 
 def load_settings(root):

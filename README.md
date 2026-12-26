@@ -334,6 +334,27 @@ python3 spray_decisions.py cat-results/YOUR_RUN_FOLDER
 
 The second command uses saved YOLO reports and makes no API calls.
 
+## WOULD SPRAY phone alerts
+
+Subscribe to an access-controlled topic in the ntfy app and create an ntfy
+access token with permission to publish to that topic. On the Pi, run the
+following as the review service user (`keets27`):
+
+```bash
+cd ~/cat-deterrent
+python3 setup_ntfy.py
+```
+
+Enter the full HTTPS topic URL, the optional private dashboard URL from
+`tailscale serve status`, and the token at the hidden prompt. Settings are saved
+outside Git in `~/.config/garden-review/ntfy.json` with owner-only permissions.
+The worker reads them when it finishes a new positive review. Each alert includes
+the event ID. Tap it with Tailscale connected to open the configured dashboard.
+
+Delivery is best effort. A failed delivery is logged in `journalctl -u garden-review`
+and is not retried. Completed historical decisions are not replayed. Remove the
+settings file to disable future alerts.
+
 ## Phone dashboard and feedback
 
 Open `http://PI_IP:8080` on the same trusted home network, or try
