@@ -355,6 +355,27 @@ Delivery is best effort. A failed delivery is logged in `journalctl -u garden-re
 and is not retried. Completed historical decisions are not replayed. Remove the
 settings file to disable future alerts.
 
+### Test an ntfy alert from the Pi
+
+After setup, run this on the Pi as `keets27`. It sends one test notification
+using the review worker's saved settings, without creating a dashboard event.
+
+```bash
+cd ~/cat-deterrent
+python3 - <<'PY'
+from review_worker import notify_would_spray
+notify_would_spray({"would_spray": True, "event_id": "TEST-phone-notification"})
+PY
+```
+
+Look for **Garden: WOULD SPRAY** on your phone with the message
+`Animal detected: TEST-phone-notification`. If you configured a dashboard link,
+tap the alert with Tailscale connected to check that the dashboard opens.
+
+If the alert doesn't arrive, check the terminal for `ntfy delivery failed`.
+If the terminal is silent, confirm that `~/.config/garden-review/ntfy.json`
+exists for the user running the test and that your phone subscribes to the same topic.
+
 ## Phone dashboard and feedback
 
 Open `http://PI_IP:8080` on the same trusted home network, or try
