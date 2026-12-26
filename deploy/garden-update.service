@@ -1,0 +1,6 @@
+[Unit]
+Description=Fast-forward the garden checkout from GitHub
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/garden-update
+TimeoutStartSec=3min

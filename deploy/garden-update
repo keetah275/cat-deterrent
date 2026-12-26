@@ -1,0 +1,47 @@
+#!/bin/bash
+set -euo pipefail
+cd "$HOME/cat-deterrent"
+export GIT_TERMINAL_PROMPT=0
+stop() { echo "Update blocked: $*" >&2; exit 1; }
+check_tree() {
+  [[ $(git symbolic-ref -q HEAD) == refs/heads/main ]] || stop "expected main"
+  local changes
+  changes=$(git status --porcelain --untracked-files=normal)
+  [[ -z $changes ]] || stop "local changes, inspect git status"
+}
+check_tree
+[[ $(git remote get-url origin) == https://github.com/keetah275/cat-deterrent.git ]] || stop "unexpected remote"
+git fetch --quiet --no-tags origin refs/heads/main
+target=$(git rev-parse FETCH_HEAD)
+old=$(git rev-parse HEAD)
+git merge-base --is-ancestor "$old" "$target" || stop "main cannot fast-forward"
+state="$HOME/.local/state/garden-update"
+mkdir -p "$state"
+if [[ ! -f $state/applied ]]; then echo "$old" > "$state/applied"; fi
+base=$(cat "$state/applied")
+if [[ $old != "$target" ]]; then
+  check_tree
+  git merge --ff-only --no-overwrite-ignore "$target"
+  echo "Updated $old to $target"
+fi
+[[ $base != "$target" ]] || { echo "Already up to date at ${target:0:7}"; exit 0; }
+failed=0
+refresh() {
+  local unit="garden-$1.service" rc
+  shift
+  if git diff --quiet "$base" "$target" -- "$@"; then return; else rc=$?; fi
+  [[ $rc == 1 ]] || stop "cannot compare files"
+  if systemctl is-active --quiet "$unit"; then
+    echo "Requesting try-restart for $unit"
+    sudo -n /usr/bin/systemctl try-restart "$unit" || { echo "Restart pending for $unit"; failed=1; }
+  else
+    echo "Leaving $unit inactive"
+  fi
+}
+refresh dashboard garden_dashboard.py dashboard/
+refresh detector motion_detector.py frame_sources.py config-tc41-night.json
+refresh review review_worker.py cat_detector.py spray_decisions.py cat_config.json spray_policy.json config-tc41-night.json
+(( failed == 0 )) || stop "will retry pending restarts"
+echo "$target" > "$state/applied.tmp"
+mv "$state/applied.tmp" "$state/applied"
+echo "Applied ${target:0:7}"

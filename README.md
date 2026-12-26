@@ -34,8 +34,10 @@ the last and next scheduled checks. The second shows recent deployment logs.
 
 ```bash
 systemctl --user list-timers --all garden-update.timer
-journalctl --user -u garden-update.service -n 50 --no-pager
+journalctl _SYSTEMD_USER_UNIT=garden-update.service -n 50 --no-pager
 ```
+
+See [Pi updater setup and rollback](deploy/README.md) for recovery instructions.
 
 ## Current pipeline
 

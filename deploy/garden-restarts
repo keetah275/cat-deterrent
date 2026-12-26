@@ -1,0 +1,3 @@
+keets27 ALL=(root) NOPASSWD: /usr/bin/systemctl try-restart garden-dashboard.service
+keets27 ALL=(root) NOPASSWD: /usr/bin/systemctl try-restart garden-detector.service
+keets27 ALL=(root) NOPASSWD: /usr/bin/systemctl try-restart garden-review.service
