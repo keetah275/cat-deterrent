@@ -25,12 +25,16 @@ git commit -m "Document the development and deployment workflow"
 git push origin main
 ```
 
-After the push, update the production checkout on the Pi:
+On the Pi, the systemd user timer `garden-update.timer` checks GitHub every
+five minutes. Local changes in the Pi checkout prevent deployment. When an
+update is deployed, only running services affected by the changes are restarted.
+
+Run these commands on the Pi as the user that owns the timer. The first shows
+the last and next scheduled checks. The second shows recent deployment logs.
 
 ```bash
-cd ~/cat-deterrent
-git switch main
-git pull --ff-only origin main
+systemctl --user list-timers --all garden-update.timer
+journalctl --user -u garden-update.service -n 50 --no-pager
 ```
 
 ## Current pipeline
