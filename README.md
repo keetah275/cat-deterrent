@@ -8,6 +8,31 @@ feedback. **There is no GPIO, relay, pump control, or actual spraying.** The use
 has chosen to pause the experiment and reuse the Pi with another microSD card.
 This records that intention; it does not claim services have been stopped.
 
+## Development and Deployment
+
+Develop on the MacBook Air and push changes to GitHub, the central repository.
+The Raspberry Pi is the production environment and pulls updates from GitHub's
+`main` branch.
+
+On the Mac, review the changes you want to publish. For a README update, run
+these commands on `main`:
+
+```bash
+cd ~/Developer/cat-deterrent
+git diff -- README.md
+git add README.md
+git commit -m "Document the development and deployment workflow"
+git push origin main
+```
+
+After the push, update the production checkout on the Pi:
+
+```bash
+cd ~/cat-deterrent
+git switch main
+git pull --ff-only origin main
+```
+
 ## Current pipeline
 
 TC41 RTSP camera → continuous background capture → motion detection at 640 × 360
