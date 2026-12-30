@@ -5,7 +5,19 @@ let decisionOffset=0,decisionTotal=0;
 const decisionPageSize=6;
 const text=(tag,value,cls)=>{const e=document.createElement(tag);e.textContent=value;if(cls)e.className=cls;return e;};
 async function get(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error('Request failed');return r.json();}
-function imageLink(url,label){const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';a.textContent=label;return a;}
+const imageViewer = $('imageViewer');
+function imageLink(url, label) {
+  const link = document.createElement('a');
+  link.href = url;
+  link.textContent = label;
+  link.onclick = event => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    $('viewerPhoto').src = link.href;
+    imageViewer.showModal();
+  };
+  return link;
+}
 function photo(url){const img=document.createElement('img');img.src=url;img.loading='lazy';img.alt='Garden evidence frame';return img;}
 function captureTime(name){const m=name.match(/motion_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/);return m?`${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}:${m[6]}`:name;}
 async function loadCaptures(){const d=await get(`/api/captures?kind=${$('kind').value}&offset=${offset}`);total=d.total;$('gallery').replaceChildren();for(const item of d.items){const card=text('article','','card');const a=imageLink(item.url,'');a.append(photo(item.url));card.append(a,text('p',captureTime(item.name)),text('p',item.folder+' / '+item.name));$('gallery').append(card);}if(!d.items.length)$('gallery').append(text('p','No captures in this view.'));$('captureCount').textContent=`${total} images in this view`;$('page').textContent=`Page ${Math.floor(offset/24)+1}`;$('previous').disabled=offset===0;$('next').disabled=offset+24>=total;}
@@ -52,6 +64,7 @@ let startingDetection = false;
 function updateStartButton(status) {
   const bothActive = status.service.ActiveState === 'active' &&
     status.review_service?.ActiveState === 'active';
+  $('startDetection').hidden = bothActive;
   $('startDetection').disabled = startingDetection || bothActive || !feedbackToken;
 }
 $('startDetection').onclick = async () => {
@@ -74,7 +87,7 @@ $('startDetection').onclick = async () => {
     await refresh();
   }
 };
-async function refresh(){if(savingFeedback||document.activeElement?.tagName==="TEXTAREA")return;try{const [s,d]=await Promise.all([get('/api/status'),get('/api/decisions')]);$('service').textContent=`${s.service.ActiveState||'unknown'} · ${s.service.SubState||'unknown'}`;$('reviewWorker').textContent=`Review worker: ${s.review_service?.ActiveState||'unknown'} · ${s.review_service?.SubState||'unknown'}`;$('restarts').textContent=`Automatic restarts: ${s.service.NRestarts||'unknown'}`;$('latest').textContent=s.latest_capture?captureTime(s.latest_capture.name):'No captures yet';feedbackToken=d.feedback_token;updateStartButton(s);decisions=d.items;$('decisionRun').textContent=d.run?`Decision sources: ${d.run}. ${d.items.length} decisions shown.`:'No decision batch yet.';renderDecisions();await loadCaptures();$('connection').textContent=`Updated ${new Date().toLocaleTimeString()} · Saved events, not a live video feed`;}catch(e){$('connection').textContent='Could not refresh. Check your connection to the Pi.';}}
+async function refresh(){if(imageViewer.open||savingFeedback||document.activeElement?.tagName==="TEXTAREA")return;try{const [s,d]=await Promise.all([get('/api/status'),get('/api/decisions')]);$('service').textContent=`${s.service.ActiveState||'unknown'} · ${s.service.SubState||'unknown'}`;$('reviewWorker').textContent=`${s.review_service?.ActiveState||'unknown'} · ${s.review_service?.SubState||'unknown'}`;$('latest').textContent=s.latest_capture?captureTime(s.latest_capture.name):'No captures yet';feedbackToken=d.feedback_token;updateStartButton(s);decisions=d.items;renderDecisions();await loadCaptures();$('connection').textContent=`Updated ${new Date().toLocaleTimeString()}`;}catch(e){$('connection').textContent='Could not refresh. Check your connection to the Pi.';}}
 $('refresh').onclick=refresh;$('kind').onchange=()=>{offset=0;refresh();};$('verdict').onchange=()=>{decisionOffset=0;renderDecisions();};$('reviewFilter').onchange=()=>{decisionOffset=0;renderDecisions();};$('decisionPrevious').onclick=()=>{decisionOffset=Math.max(0,decisionOffset-decisionPageSize);renderDecisions();};$('decisionNext').onclick=()=>{decisionOffset+=decisionPageSize;renderDecisions();};$('previous').onclick=()=>{offset=Math.max(0,offset-24);refresh();};$('next').onclick=()=>{offset+=24;refresh();};
 for(const [tab,other,section,hidden] of [['capturesTab','decisionsTab','captures','decisions'],['decisionsTab','capturesTab','decisions','captures']])$(tab).onclick=()=>{$(tab).setAttribute('aria-pressed','true');$(other).setAttribute('aria-pressed','false');$(section).hidden=false;$(hidden).hidden=true;};
 refresh();setInterval(refresh,30000);
