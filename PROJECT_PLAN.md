@@ -65,8 +65,30 @@ Before adding hardware, compare decisions with independently reviewed real anima
 visits, especially at night. Review missed detections and false positives, and
 consider location/dwell rules and more explicit feed/queue-health monitoring.
 
-Pump, switching interface, power supply, water supply, and nozzle remain unselected.
-Test these separately and manually before any connection to detection. A future
-system needs an appropriate gentle spray, person safeguards, manual stop/disable,
-maximum activation duration, cooldown, pump-off defaults on failure, and weather
-protection. Those are future design requirements, not current implemented features.
+## Next phase: commission the pump Pi
+
+The second Pi will control the 12 V pump. An earlier test confirmed the relay
+could fire. Repeat it on the intended Pi to establish a fresh baseline.
+Record the hardware used, expected outcome and observed result at each stage.
+
+| Stage | Test | Pass condition |
+| --- | --- | --- |
+| 1. Local relay pulse | With the pump disconnected, request a short, timed pulse locally on the pump Pi. | The relay turns on once and releases at the end of the interval. |
+| 2. Pump under load | Check the pump, relay and supply ratings, then repeat the local test under supervision with the outlet directed into a container and a physical power cutoff within reach. | Water flows during the pulse and stops afterwards. |
+| 3. Shutoff and failure modes | Disconnect the pump again. Observe the relay during normal timeout, manual stop, controller crash or hang, reboot, and power loss and restoration. | Record the observed relay state and release time for each case. Power restoration leaves the output off. Resolve any stuck-on result before proceeding. |
+| 4. Pi-to-Pi signal | Send a test “would spray” decision from the detector Pi with actuation disabled. Identify the event in both logs. Repeat with a duplicate, a delayed message and a network interruption. | The pump Pi acknowledges the fresh event once. Reconnect does not replay an expired event. |
+| 5. Remote relay pulse | Repeat the signal test with the relay enabled and pump disconnected. Interrupt the link during a pulse. | One fresh event produces one bounded pulse. A duplicate or lost connection cannot extend it. |
+| 6. Full-system test | Conduct a supervised trial with a test decision, the camera covering the outlet, and water directed into a container. Check the physical result, both Pi logs and dashboard playback together. | One event produces one pulse, the water stops, and the matching video is available for review. |
+
+### Spray-event video requirement
+
+Save a playable video for each spray event. Include footage from before the
+relay fires through the end of the spray, with enough footage afterwards to
+review the outcome. Associate the clip with the same event ID as the decision
+and the pump Pi’s actuation report. Make it playable from that event in
+Decision review, with a way back to the same review position.
+
+During commissioning, verify that the clip shows the start and end of water
+flow. Also test an unavailable camera: the event should show that the clip is
+missing, and a recording failure must never delay pump shutoff or retry a
+pulse. Pre-roll, post-roll and video retention periods remain to be chosen.
