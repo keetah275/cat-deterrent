@@ -107,6 +107,17 @@ class Worker:
         detector = detector_factory(settings)
         output = self.root / 'cat-results' / 'live' / job['id']
         output.mkdir(parents=True, exist_ok=True)
+        from storage_budget import reserve
+        first = cv2.imread(str(self.raw / f'{event}_burst_01.jpg'))
+        if first is None:
+            raise ValueError('Missing or unreadable frame')
+        lease = reserve(self.root, len(paths) * (first.nbytes * 2 + 65536))
+        if lease is None:
+            raise RuntimeError('Review deferred by storage budget')
+        with lease:
+            return self.write_evidence(paths, event, cv2, detector, settings, policy, output, destination)
+
+    def write_evidence(self, paths, event, cv2, detector, settings, policy, output, destination):
         evidence = []
         for index, name in enumerate(paths, 1):
             if name != f'{event}_burst_{index:02d}.jpg':

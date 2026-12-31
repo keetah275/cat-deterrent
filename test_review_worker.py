@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import cv2
 import numpy as np
@@ -14,6 +14,9 @@ from spray_decisions import DEFAULTS
 
 class WorkerTests(unittest.TestCase):
     def setUp(self):
+        disk = patch('storage_budget.shutil.disk_usage')
+        disk.start().return_value.free = 16 * 1024 ** 3
+        self.addCleanup(disk.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         self.raw = self.root / 'captures' / 'test' / 'raw'

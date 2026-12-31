@@ -493,3 +493,18 @@ Useful local checks (OpenCV tests need `.venv`):
 Hardware, real YOLO inference, home-network browser access, and night-time accuracy
 need testing on the Pi. The earlier optional OpenAI experiment requires its own key
 and incurs API usage; the current automatic worker runs YOLO locally.
+
+### Evidence storage budget
+
+The live capture and review services share an 8 GiB evidence budget, configured
+in `storage_policy.json`. The dashboard warns below 6 GiB free. Before each
+burst or annotation job, the writer reserves space for its output and leaves
+4 GiB free for the OS, decisions and feedback. Under pressure it tries normal
+retention, then defers writing if space is still insufficient. Writers retry
+automatically. The hourly retention timer continues to use the existing
+review, positive-event and hourly-sample protections.
+
+Event recording is planned. Its writer should reserve a bounded clip size
+before recording and publish completed clips as `event-videos/<event_id>.mp4`.
+Hourly cleanup expires completed clips after 14 days. **Keep clip** in Decision
+review protects a clip from expiry. Pinned clips still count toward the budget.

@@ -15,3 +15,5 @@ dashboard-data/
 .review-worker/
 camera-service.env
 garden-comparison/
+.storage-budget/
+event-videos/

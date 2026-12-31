@@ -19,6 +19,9 @@ import time
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 
+from storage_budget import clip_path, storage_status
+
+
 class Dashboard:
     def __init__(self, root, data_dir=None):
         self.root = root.resolve()
@@ -38,6 +41,7 @@ class Dashboard:
             run TEXT NOT NULL, would_spray INTEGER NOT NULL, verdict TEXT NOT NULL,
             note TEXT NOT NULL, saved_at TEXT NOT NULL)""")
         connection.execute("CREATE INDEX IF NOT EXISTS feedback_decision ON feedback(decision_id, id)")
+        connection.execute("CREATE TABLE IF NOT EXISTS kept_clips (event_id TEXT PRIMARY KEY)")
         return connection
 
     def check_feedback_storage(self):
@@ -148,6 +152,13 @@ class Dashboard:
 
     def decisions(self):
         feedback = self.feedback_latest()
+        kept = set()
+        if (self.root / 'event-videos').is_dir():
+            connection = self.database()
+            try:
+                kept = {row[0] for row in connection.execute('SELECT event_id FROM kept_clips')}
+            finally:
+                connection.close()
         root = self.root / "spray-review"
         runs = sorted((p for p in root.glob("run_*") if p.is_dir() and not p.is_symlink()), reverse=True)
         records = []
@@ -187,6 +198,7 @@ class Dashboard:
                     identity = json.dumps([run.name, item["event_id"], item.get("source_directory", "")])
                     decision_id = hashlib.sha256(identity.encode()).hexdigest()
                     records.append({"event_id": item["event_id"], "would_spray": item["would_spray"],
+                                    "has_clip": bool(clip_path(self.root, item["event_id"])), "clip_kept": item["event_id"] in kept,
                                     "decision_id": decision_id, "feedback": feedback.get(decision_id), "review_run": run.name,
                                     "reason": item["reason"], "evidence": evidence,
                                     "evidence_retained": item.get("evidence_retained", True),
@@ -223,7 +235,7 @@ def handler_for(app):
                     self.send_content((Path(__file__).parent / "dashboard" / name).read_bytes(), mime)
                 elif parsed.path == "/api/status":
                     items = app.captures()
-                    data = {"service": app.service_status(), "review_service": app.service_status("garden-review"), "capture_count": len(items),
+                    data = {"storage": storage_status(app.root), "service": app.service_status(), "review_service": app.service_status("garden-review"), "capture_count": len(items),
                             "latest_capture": items[0] if items else None,
                             "server_time": datetime.now().astimezone().isoformat()}
                     self.send_content(json.dumps(data).encode(), "application/json")
@@ -248,7 +260,7 @@ def handler_for(app):
                 self.send_error(503, "Feedback storage unavailable")
 
         def do_POST(self):
-            if self.path not in {"/api/feedback", "/api/detection/start"}:
+            if self.path not in {"/api/feedback", "/api/detection/start", "/api/clip/keep"}:
                 self.send_error(404)
                 return
             if not secrets.compare_digest(self.headers.get("X-Feedback-Token", ""), app.feedback_token):
@@ -273,7 +285,20 @@ def handler_for(app):
                 payload = json.loads(self.rfile.read(length))
                 if not isinstance(payload, dict):
                     raise ValueError("Invalid feedback request")
-                result = app.save_feedback(payload)
+                if self.path == "/api/clip/keep":
+                    connection = app.database()
+                    try:
+                        with connection:
+                            connection.execute("BEGIN IMMEDIATE")
+                            event = payload.get("event_id")
+                            if not clip_path(app.root, event):
+                                raise ValueError("Clip unavailable")
+                            connection.execute("INSERT OR IGNORE INTO kept_clips VALUES (?)", (event,))
+                        result = {"kept": True}
+                    finally:
+                        connection.close()
+                else:
+                    result = app.save_feedback(payload)
                 self.send_content(json.dumps(result).encode(), "application/json")
             except (ValueError, TypeError, KeyError):
                 self.feedback_error(400, "Invalid feedback or an outdated decision. Refresh and try again.")

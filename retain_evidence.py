@@ -12,6 +12,7 @@ import re
 import sqlite3
 
 from review_worker import atomic_json
+from storage_budget import clip_path, policy as storage_policy
 
 
 def plan_retention(root, policy, reviewed, now, clear_no_spray=False):
@@ -94,6 +95,20 @@ def run_retention(root, policy, feedback_db, apply=False, now=None, clear_no_spr
         connection.execute('BEGIN IMMEDIATE')
         reviewed = {row[0] for row in connection.execute('SELECT DISTINCT event_id FROM feedback')}
         now = now or datetime.now(timezone.utc)
+        videos = root / 'event-videos'
+        if videos.is_dir() and not videos.is_symlink() and not clear_no_spray:
+            days = storage_policy()['video_days']
+            if type(days) is not int or days < 1:
+                raise ValueError('Invalid video retention period')
+            cutoff = (now - timedelta(days=days)).timestamp()
+            has_pins = connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='kept_clips'").fetchone()
+            kept = {row[0] for row in connection.execute('SELECT event_id FROM kept_clips')} if has_pins else set()
+            for video in videos.glob('motion_*.mp4'):
+                if video.stem in kept or not clip_path(root, video.stem) or video.stat().st_mtime >= cutoff:
+                    continue
+                if apply:
+                    video.unlink()
+                print(f"{'Expired' if apply else 'Would expire'} clip {video.name}", flush=True)
         plan = plan_retention(root, policy, reviewed, now, clear_no_spray)
         count = 0
         for path, item, files in plan:

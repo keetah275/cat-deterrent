@@ -38,9 +38,9 @@ refresh() {
     echo "Leaving $unit inactive"
   fi
 }
-refresh dashboard garden_dashboard.py dashboard/
-refresh detector motion_detector.py frame_sources.py config-tc41-night.json
-refresh review review_worker.py cat_detector.py spray_decisions.py cat_config.json spray_policy.json config-tc41-night.json
+refresh dashboard storage_budget.py storage_policy.json garden_dashboard.py dashboard/
+refresh detector storage_budget.py storage_policy.json motion_detector.py frame_sources.py config-tc41-night.json
+refresh review storage_budget.py storage_policy.json review_worker.py cat_detector.py spray_decisions.py cat_config.json spray_policy.json config-tc41-night.json
 (( failed == 0 )) || stop "will retry pending restarts"
 echo "$target" > "$state/applied.tmp"
 mv "$state/applied.tmp" "$state/applied"

@@ -175,6 +175,9 @@ def main():
 
     cv2.setNumThreads(1)
     args.output_dir.mkdir(parents=True, exist_ok=True)
+    from storage_budget import reserve
+    root = Path(__file__).resolve().parent
+    lease = None
     camera = None
     try:
         camera = open_source(cv2, args)
@@ -208,6 +211,12 @@ def main():
             now = time.monotonic()
             confirmed = confirmation.update(boxes)
             if confirmed and not burst_remaining and now - last_saved >= args.cooldown:
+                # Reserve room for native frames, the preview and their metadata.
+                lease = reserve(root, (native.nbytes * 2 + 65536) * args.burst_frames + frame.nbytes * 2 + 65536, capture=True)
+                if lease is None:
+                    last_saved = now
+                    time.sleep(max(1, interval))
+                    continue
                 timestamp = datetime.now().astimezone()
                 print(f"{timestamp.isoformat(timespec='seconds')} Motion detected "
                       f"({len(boxes)} region(s))", flush=True)
@@ -237,6 +246,8 @@ def main():
                     temporary.write_text(json.dumps({"event_id": event_id, "frames": [
                         f"{event_id}_burst_{i:02d}.jpg" for i in range(1, burst_index + 1)]}) + "\n")
                     temporary.replace(manifest)
+                    lease.close()
+                    lease = None
                 next_burst = time.monotonic() + args.burst_interval
             # Continue updating the previous frame throughout the cooldown.
             time.sleep(max(0, interval - (time.monotonic() - loop_start)))
@@ -245,6 +256,8 @@ def main():
     except (OSError, ValueError, RuntimeError) as error:
         raise SystemExit(f"Detection stopped: {error}") from None
     finally:
+        if lease is not None:
+            lease.close()
         if camera is not None:
             camera.close()
 

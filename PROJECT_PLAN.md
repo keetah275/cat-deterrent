@@ -91,4 +91,6 @@ Decision review, with a way back to the same review position.
 During commissioning, verify that the clip shows the start and end of water
 flow. Also test an unavailable camera: the event should show that the clip is
 missing, and a recording failure must never delay pump shutoff or retry a
-pulse. Pre-roll, post-roll and video retention periods remain to be chosen.
+pulse. Choose pre-roll and post-roll during commissioning. Reserve space from the shared
+evidence budget before starting each clip. Ordinary clips expire after 14 days;
+the reviewer can select Keep clip for longer retention.
